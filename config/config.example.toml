@@ -1,0 +1,13 @@
+[homework]
+name = ""
+file_path = ""
+
+[elearning]
+username = ""
+password = ""
+temp_folder = ""
+
+[llm]
+chat_model = "" 
+base_url = "" 
+api_key = "" 
