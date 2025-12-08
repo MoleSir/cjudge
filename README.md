@@ -1,6 +1,6 @@
 # CJudge
 
-复旦大学 C 程序设计作业辅助评分
+[复旦大学 elearning 平台](https://elearning.fudan.edu.cn/) C 程序设计作业辅助评分
 
 
 
@@ -20,6 +20,12 @@
     uv sync
     ```
 
+    如果解析 .rar 报错，请手动下载 .rar 文件工具，例如：
+    
+    ```bash
+    sudo apt install unrar
+    ```
+
 4. 安装 playwright 包的 chromium 支持：
 
     ```
@@ -37,6 +43,9 @@
 2. 编辑 `config/config.toml` 添加：待修改作业、elearning 帐号 以及 LLM Api 信息：
 
     ````toml
+    [web]
+    gui = false
+    
     [homework]
     name = ""
     file_path = ""
@@ -61,9 +70,3 @@
 
     playwright 将开启浏览器，并且自动化下载文件到 temp_folder 目录，依次对学生作业进行评分。
 
-
-
-## TODO
-
-- 支持更多提交文件格式（已支持：.c、.cpp、.docx、.pdf）
-- 英文 prompt？

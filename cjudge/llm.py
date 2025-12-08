@@ -1,25 +1,10 @@
 from cjudge.config import LLMConfig
-import logging
+from cjudge.error import add_context    
+import cjudge.file as file
 import json
+import re
 from typing import List, Tuple
 from openai import OpenAI
-import chardet
-import docx
-import pdfplumber
-
-
-def read_pdf(file_path: str) -> str:
-    text = ""
-    with pdfplumber.open(file_path) as pdf:
-        for page in pdf.pages:
-            text += page.extract_text() + "\n"
-    return text
-
-
-def read_docx(path: str) -> str:
-    """提取 .docx 文本内容"""
-    doc = docx.Document(path)
-    return "\n".join([p.text for p in doc.paragraphs])
 
 
 class JudgeLLM:
@@ -39,19 +24,37 @@ class JudgeLLM:
 用户消息中会包含两个标记块：
 
 <QUESTIONS>
-…题目文本…
+题目文本
 </QUESTIONS>
 
 <ANSWERS>
-…学生提交的 C/C++ 代码文本…
+学生提交的 C/C++ 代码文本
 </ANSWERS>
 
 # 3. 评分规则
-每份作业满分 100 分，宽松评分：
+总分 100 分，要求“基本宽松但有明确区分度”。
 
-- 作答完整且逻辑基本正确：90-100 分
-- 重要错误或缺题：适当扣分
-- 只要有明显完成且运行逻辑正确，最低分为 90 分
+分数段定义如下，必须严格按标准执行：
+
+## 100 分（满分）
+所有题目都作答；功能正确；实现清晰；无明显错误；代码结构合理。
+
+## 95 ~ 99 分
+作答完整；功能基本正确；仅存在非常轻微的问题（如输出格式略有偏差、变量命名混乱、轻微的效率问题、局部边界未考虑，但不影响主要功能）。
+
+## 90 ~ 94 分
+作答完整，但存在以下任意情况：
+- 明显但不致命的逻辑错误（如循环检测不完善但示例仍能跑通）
+- 代码混乱、变量误用、潜在 bug，但能看出主要功能意图
+- 某题实现勉强正确或部分不严谨
+- 某一题明显写错但其余题目良好
+
+## 85 ~ 89 分
+作答不完整或存在较明显问题：
+- 缺 1 题
+- 至少 1 个题的功能失效（核心逻辑错误）
+- 多题存在明显不严谨实现
+- 大量格式、逻辑或实现错误但仍有部分可用代码
 
 # 4. 输出格式要求（必须严格遵守）
 你必须输出严格合法的 JSON：
@@ -76,33 +79,9 @@ class JudgeLLM:
             base_url=config.base_url,
         )
 
-    def _read_files(self, paths: List[str]) -> str:
-        """读取 .c / .cpp / .docx 等文件，合并成文本。"""
-        answers = ""
-
-        for file_path in paths:
-            if file_path.endswith(".c") or file_path.endswith(".cpp"):
-                with open(file_path, "rb") as fbin:
-                    raw = fbin.read()
-
-                detect = chardet.detect(raw)
-                encoding = detect.get("encoding") or "utf-8"
-                text = raw.decode(encoding, errors="replace")
-                answers += "\n\n" + text
-
-            elif file_path.endswith(".docx"):
-                answers += "\n\n" + read_docx(file_path)
-
-            elif file_path.endswith(".pdf"):
-                answers += "\n\n" + read_pdf(file_path)
-
-            else:
-                logging.warning(f"Unsupported file format {file_path}, skipped.")
-
-        return answers.strip()
-
+    @add_context('judge homework')
     def judge_homework(self, questions: str, file_paths: List[str], temperature: float = 0.2) -> Tuple[int, str]:
-        answers = self._read_files(file_paths)
+        answers = file.read_files(file_paths)
         if len(answers) == 0:
             raise RuntimeError('no answer found!')
 
@@ -126,10 +105,11 @@ class JudgeLLM:
         )
 
         raw = response.choices[0].message.content.strip()
-        result = json.loads(raw)
+        result = extract_json(raw)
 
         return result['score'], result['comment']
 
+    @add_context('summary comments')
     def summary_comments(self, comments: List[str]) -> List[str]:    
         prompt = f"""
 你是大学 C 语言助教，现有一次作业的所有学生提交的评语如下：
@@ -153,6 +133,17 @@ class JudgeLLM:
         )
 
         summary_content = response.choices[0].message.content
-        summary_json = json.loads(summary_content)
+        summary_json = extract_json(summary_content)
 
         return summary_json
+
+
+def extract_json(text: str):
+    fence = re.search(r"```json\s*([\s\S]*?)\s*```", text, re.IGNORECASE)
+    if fence:
+        return json.loads(fence.group(1))    
+    obj = re.search(r"\{[\s\S]*\}", text)
+    if obj:
+        return json.loads(obj.group(0))
+    
+    raise ValueError("No valid JSON found in LLM output")

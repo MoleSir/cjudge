@@ -4,12 +4,13 @@ import os
 import logging
 from typing import Tuple, List, Dict
 from enum import Enum
+from cjudge.error import add_context
 
 
 class StudentState(Enum):
-    NoSubmit = 0,
-    NoScore = 1,
-    Score = 2,
+    NoSubmit = 0
+    NoScore = 1
+    Score = 2
 
 
 @dataclass
@@ -24,6 +25,7 @@ MAIN_URL = 'https://elearning.fudan.edu.cn'
 LOGIN_URL = 'https://elearning.fudan.edu.cn/login'
 
 
+@add_context('elearning login')
 def elearning_login(
         page: Page, 
         username: str,
@@ -39,6 +41,7 @@ def elearning_login(
     logging.info('登录成功')
 
 
+@add_context('elearning get all stdudent')
 def elearning_get_all_stdudent(
         page: Page, 
         homework: str,
@@ -76,8 +79,8 @@ def elearning_get_all_stdudent(
         parts = opt.inner_text().split('–')
         student_name = parts[0].strip()
         match parts[1].strip():
-            case '已计分': student_state = StudentState.Score,
-            case '未计分': student_state = StudentState.NoScore,
+            case '已计分': student_state = StudentState.Score
+            case '未计分': student_state = StudentState.NoScore
             case _: student_state = StudentState.NoSubmit
 
         if '测验学生 测验学生' == student_name: 
@@ -85,7 +88,7 @@ def elearning_get_all_stdudent(
 
         students.append(Student(
             student_id,
-            student_name,
+            student_name.replace(' ', '_'),
             student_state,
             f'https://elearning.fudan.edu.cn{target_href}&student_id={student_id}'
         ))
@@ -98,6 +101,7 @@ class StudentPage:
         self.student = student
         self.page = page
 
+    @add_context('dowload files')
     def dowload_files(self, folder: str) -> List[str]:
         self.page.goto(self.student.url)
         self.page.wait_for_load_state("networkidle")
@@ -112,7 +116,7 @@ class StudentPage:
 
             file_name = file_name_el.inner_text().strip()
 
-            save_path = os.path.join(folder, file_name)
+            save_path = os.path.join(folder, self.student.name, file_name)
             with self.page.expect_download() as download_info:
                 file_download_el.click()
             download = download_info.value
@@ -134,3 +138,6 @@ class StudentPage:
     def commit(self):
         submit_button = self.page.query_selector("#comment_submit_button")
         submit_button.click()
+
+    def close(self):
+        self.page.close()

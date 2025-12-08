@@ -1,13 +1,21 @@
+[web]
+# 是否开启浏览器 GUI
+gui = false
+
 [homework]
+# 修改的作业名称（与 elearnig 上的对应）
 name = ""
+# 作业题目的本地路径
 file_path = ""
 
 [elearning]
+# elearning 帐号信息
 username = ""
 password = ""
 temp_folder = ""
 
 [llm]
+# llm api 信息
 chat_model = "" 
 base_url = "" 
 api_key = "" 
